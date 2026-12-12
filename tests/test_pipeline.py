@@ -40,6 +40,21 @@ def test_bot_module_imports():
             "AnthropicLLMService",
             "CartesiaTTSService",
         ),
+        (
+            {
+                "LLM_PROVIDER": "gemini",
+                "GEMINI_API_KEY": "gm-test",
+                "STT_PROVIDER": "deepgram",
+                "DEEPGRAM_API_KEY": "dg-test",
+                "STT_MODEL": "",
+                "TTS_PROVIDER": "gemini",
+                "TTS_MODEL": "",
+                "TTS_VOICE": "Kore",
+            },
+            "DeepgramSTTService",
+            "GoogleLLMService",
+            "GeminiTTSService",
+        ),
     ],
 )
 def test_service_factory(base_env, overrides, stt_cls, llm_cls, tts_cls):

@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import glob
 import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 from .config import PROJECT_ROOT, ConfigError, load_config
 from .evaluation import accuracy, load_cases, run_eval
 from .knowledge import KnowledgeBase
 from .tools import search_knowledge
+from .transcript import extract_latencies, summarize_latencies
 
 EVAL_PATH = PROJECT_ROOT / "eval" / "questions.json"
 
@@ -75,6 +78,10 @@ def ping_provider(cfg, provider: str) -> tuple[bool, str]:
         "cartesia": (
             "https://api.cartesia.ai/voices",
             {"X-API-Key": key, "Cartesia-Version": "2025-04-16"},
+        ),
+        "gemini": (
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            {"x-goog-api-key": key},
         ),
     }
     url, headers = requests[provider]
@@ -198,6 +205,46 @@ def cmd_submission_check(args: argparse.Namespace) -> int:
     return 0 if not failed else 1
 
 
+def _resolve_log_paths(patterns: list[str]) -> list[Path]:
+    paths: list[Path] = []
+    seen: set[Path] = set()
+    for pattern in patterns:
+        matched = sorted(glob.glob(pattern))
+        candidates = [Path(m) for m in matched] if matched else [Path(pattern)]
+        for p in candidates:
+            if p.is_file() and p not in seen:
+                seen.add(p)
+                paths.append(p)
+    return paths
+
+
+def cmd_latency(args: argparse.Namespace) -> int:
+    paths = _resolve_log_paths(args.paths)
+    if not paths:
+        print("✗ Không tìm thấy file transcript nào.")
+        return 1
+    all_values: list[float] = []
+    for path in paths:
+        vals = extract_latencies(path)
+        all_values.extend(vals)
+        if len(paths) > 1:
+            stats = summarize_latencies(vals)
+            print(
+                f"  {path.name}: {stats['count']} lượt · "
+                f"avg={stats['avg_s']:.3f}s · p90={stats['p90_s']:.3f}s"
+            )
+    if not all_values:
+        print("✗ Chưa có bản ghi latency nào trong các file đã chọn.")
+        return 1
+    total = summarize_latencies(all_values)
+    print(
+        f"Tổng ({total['count']} lượt từ {len(paths)} file): "
+        f"trung bình={total['avg_s']:.3f}s, p90={total['p90_s']:.3f}s "
+        f"(min={total['min_s']:.3f}s, max={total['max_s']:.3f}s)"
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="voice-agent", description="Day 26 Voice Agent hỏi đáp")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -222,6 +269,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("submission-check", help="Checklist trước khi nộp bài").set_defaults(
         func=cmd_submission_check
     )
+
+    lat = sub.add_parser("latency", help="Thống kê latency trung bình và p90 từ transcript JSONL")
+    lat.add_argument("paths", nargs="+", help="Đường dẫn hoặc glob tới logs/transcript-*.jsonl")
+    lat.set_defaults(func=cmd_latency)
     return parser
 
 

@@ -66,6 +66,13 @@ def build_llm(cfg: AgentConfig, system_instruction: str):
             api_key=cfg.api_key("anthropic"),
             settings=AnthropicLLMService.Settings(**common),
         )
+    if cfg.llm_provider == "gemini":
+        from pipecat.services.google.llm import GoogleLLMService
+
+        return GoogleLLMService(
+            api_key=cfg.api_key("gemini"),
+            settings=GoogleLLMService.Settings(**common),
+        )
     raise ValueError(f"LLM provider không hỗ trợ: {cfg.llm_provider}")
 
 
@@ -93,6 +100,21 @@ def build_tts(cfg: AgentConfig):
             api_key=cfg.api_key("cartesia"),
             settings=CartesiaTTSService.Settings(
                 **_drop_empty(model=model, voice=cfg.tts_voice, language=_language(cfg.language))
+            ),
+        )
+    if cfg.tts_provider == "gemini":
+        from pipecat.services.google.tts import GeminiTTSService
+
+        voice = None if cfg.tts_voice == "marin" else cfg.tts_voice
+        return GeminiTTSService(
+            api_key=cfg.api_key("gemini"),
+            settings=GeminiTTSService.Settings(
+                **_drop_empty(
+                    model=model,
+                    voice=voice,
+                    language=_language(cfg.language),
+                    prompt=cfg.tts_instructions,
+                )
             ),
         )
     raise ValueError(f"TTS provider không hỗ trợ: {cfg.tts_provider}")
